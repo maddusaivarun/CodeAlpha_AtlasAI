@@ -1,10 +1,8 @@
 # Atlas AI
 
-[Open the browser demo](https://atlasai-varun-demo.onrender.com) · CodeAlpha Python internship · Task 4
+[Open AtlasAI](https://atlasai-varun-demo.onrender.com)
 
-Atlas recognises greetings and simple questions. Try **Hello!**, **How are you?**, then **bye** to end the conversation. An unknown phrase brings up the supported prompts.
-
-The public demo uses predefined replies. Refreshing the page clears the session. The first visit after a period of inactivity may take a minute while Render starts the server.
+Atlas uses the browser LanguageModel API where available. For other browsers, enter a Gemini key from a free-tier Google AI Studio project. Google receives the selected context and optional web searches. Conversations and preferences are stored locally in the current browser.
 
 ## Run locally
 
