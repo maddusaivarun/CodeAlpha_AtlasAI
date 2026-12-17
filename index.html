@@ -1,0 +1,108 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f3;color:#183635;font:16px/1.55 system-ui}main{max-width:1040px;margin:auto;padding:26px 5%}header,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #d3ddda;padding-bottom:18px}b{font-size:20px;letter-spacing:-.7px}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-1.8px;line-height:1.1;margin:36px 0 20px}button,input,textarea,select{font:inherit;border:1px solid #c7d4cf;border-radius:10px;padding:10px 14px;background:white;color:inherit;max-width:100%}button{cursor:pointer;font-weight:600}button:hover{border-color:#008264}button:disabled{opacity:.5}.primary{background:#07594d;color:white;border-color:#07594d}article,form,details{background:white;border:1px solid #dae1db;padding:20px;border-radius:16px;margin:15px 0}small,label,summary{font-size:14px;color:#506762}label{display:grid;gap:4px;flex:1;min-width:125px}textarea{width:100%;resize:vertical}summary{cursor:pointer}p{overflow-wrap:anywhere;white-space:pre-wrap}#error,.warn{color:#994016}a{color:#006354}select{max-width:210px}.user{background:#e1efe7;margin-left:12%}strong{display:block;font-size:24px}form .row{margin-top:12px}input{width:100%;min-width:0}input[type=checkbox]{width:auto}#totals article{flex:1;min-width:210px;background:#123f39;color:white}#totals small{color:#c0dbd0}#list article{margin:10px 0}#list .row{justify-content:space-between}#list span{min-width:110px}#messages:empty{display:none}#messages article{padding:14px 20px}#messages p{margin:6px 0}#messages a{word-break:break-all}#compose{position:sticky;bottom:10px;box-shadow:0 8px 22px #143f3512}
+</style>
+<script>
+const el=id=>document.getElementById(id)
+function node(tag,text,style=''){
+    const element=document.createElement(tag)
+    element.textContent=text
+    element.className=style
+    return element
+}
+async function api(path,body){
+    const result=await fetch(path,body?{method:'POST',headers:{'X-App':'local','Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
+    if(!result.ok)throw Error(await result.text())
+    return path==='/ask'?result:result.json()
+}
+window.onunhandledrejection=e=>el('error').textContent=e.reason.message
+</script>
+<title>Atlas AI</title><main>
+<header><b>✳ Atlas AI</b><div class="row"><select aria-label="Chat history" id="history"></select><button id="new">+ New chat</button><button id="delete">Delete</button></div></header>
+<p id="status"></p><details><summary>Personal instructions</summary><p>Tell Atlas how you prefer to learn or work. These instructions accompany each question.</p><textarea id="prefs" maxlength="2000" placeholder="Explain Python step by step with examples."></textarea><button id="save">Save instructions</button></details>
+<h1 id="welcome">What are you working on?</h1><section id="messages"></section>
+<form id="compose"><textarea required id="q" rows="3" maxlength="12000" placeholder="Ask Atlas anything…" aria-label="Message"></textarea>
+<div class="row"><label style="display:block"><input type="checkbox" id="search"> Search the web</label><button id="send" class="primary">Send ↑</button></div><div role="alert" id="error"></div></form></main>
+<script>
+let id=crypto.randomUUID(), chats={}
+function message(role,text){
+    const box=node('article','',role)
+    const content=node('p','')
+    box.append(node('small',role==='user'?'You':'Atlas'),content)
+    el('messages').append(box)
+    for(const piece of text.split(/(https:\/\/[^\s]+)/g)){
+        if(piece.startsWith('https://')){
+            const link=node('a',piece)
+            link.href=piece
+            link.target='_blank'
+            link.rel='noopener noreferrer'
+            content.append(link)
+        }else content.append(piece)
+    }
+    return content
+}
+function show(){
+    el('messages').replaceChildren()
+    el('history').replaceChildren(new Option('New conversation',''))
+    for(const [key,items] of Object.entries(chats).reverse()){
+        el('history').add(new Option(items[0].content.slice(0,40),key))
+    }
+    el('history').value=chats[id]?id:''
+    el('welcome').hidden=!!chats[id]
+    for(const item of chats[id]||[])message(item.role,item.content)
+}
+async function load(){
+    const data=await api('/data')
+    chats=data.chats
+    el('status').textContent=data.ready?data.model+' · Recent context enabled':'Setup required — add OPENAI_API_KEY to .env and restart.'
+    el('prefs').value=data.preferences
+    show()
+}
+el('new').onclick=()=>{id=crypto.randomUUID();show()}
+el('history').onchange=e=>{id=e.target.value||crypto.randomUUID();show()}
+el('delete').onclick=async()=>{
+    if(chats[id]&&confirm('Delete this conversation?')){
+        await api('/settings',{delete:id})
+        id=crypto.randomUUID()
+        await load()
+    }
+}
+el('save').onclick=async()=>{
+    await api('/settings',{preferences:el('prefs').value})
+    el('save').textContent='Saved'
+}
+el('prefs').oninput=()=>el('save').textContent='Save instructions'
+el('q').onkeydown=e=>{
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
+        e.preventDefault()
+        if(!el('send').disabled)el('compose').requestSubmit()
+    }
+}
+el('compose').onsubmit=async e=>{
+    e.preventDefault()
+    const question=el('q').value.trim()
+    if(!question)return
+    const controls=document.querySelectorAll('button,select,textarea,input')
+    controls.forEach(c=>c.disabled=true)
+    el('error').textContent=''
+    el('welcome').hidden=true
+    message('user',question)
+    const reply=message('assistant','Thinking…')
+    try{
+        const result=await api('/ask',{id,question,search:el('search').checked})
+        const reader=result.body.pipeThrough(new TextDecoderStream()).getReader()
+        reply.textContent=''
+        while(true){
+            const chunk=await reader.read()
+            if(chunk.done)break
+            reply.textContent+=chunk.value
+        }
+        if(reply.textContent.endsWith('[Incomplete reply. Please retry.]'))throw Error('Incomplete answer. Try again.')
+        el('q').value=''
+        await load()
+        window.scrollTo(0,document.body.scrollHeight)
+    }catch(err){show();el('error').textContent=err.message}
+    finally{controls.forEach(c=>c.disabled=false);el('q').focus()}
+}
+load()
+</script></html>
