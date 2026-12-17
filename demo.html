@@ -3,6 +3,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f5f6f3;color:#183635;font:16px/1.55 system-ui}main{max-width:1040px;margin:auto;padding:26px 5%}header,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #d3ddda;padding-bottom:18px}b{font-size:20px;letter-spacing:-.7px}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-1.8px;line-height:1.1;margin:36px 0 20px}button,input,textarea,select{font:inherit;border:1px solid #c7d4cf;border-radius:10px;padding:10px 14px;background:white;color:inherit;max-width:100%}button{cursor:pointer;font-weight:600}button:hover{border-color:#008264}button:disabled{opacity:.5}.primary{background:#07594d;color:white;border-color:#07594d}article,form,details{background:white;border:1px solid #dae1db;padding:20px;border-radius:16px;margin:15px 0}small,label,summary{font-size:14px;color:#506762}label{display:grid;gap:4px;flex:1;min-width:125px}textarea{width:100%;resize:vertical}summary{cursor:pointer}p{overflow-wrap:anywhere;white-space:pre-wrap}#error,.warn{color:#994016}a{color:#006354}select{max-width:210px}.user{background:#e1efe7;margin-left:12%}strong{display:block;font-size:24px}form .row{margin-top:12px}input{width:100%;min-width:0}input[type=checkbox]{width:auto}#totals article{flex:1;min-width:210px;background:#123f39;color:white}#totals small{color:#c0dbd0}#list article{margin:10px 0}#list .row{justify-content:space-between}#list span{min-width:110px}#messages:empty{display:none}#messages article{padding:14px 20px}#messages p{margin:6px 0}#messages a{word-break:break-all}#compose{position:sticky;bottom:10px;box-shadow:0 8px 22px #143f3512}
 </style>
 <script>
+const hosted=false
 const el=id=>document.getElementById(id)
 function node(tag,text,style=''){
     const element=document.createElement(tag)
@@ -14,6 +15,13 @@ const memory=JSON.parse(localStorage.getItem('atlas-v1')||'{"preferences":"","ch
 function persist(){localStorage.setItem('atlas-v1',JSON.stringify(memory))}
 async function generate(items,search){
     const key=el('key').value.trim()
+    if(!key&&hosted&&!search){
+        const reply=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({items,preferences:memory.preferences}),signal:AbortSignal.timeout(90000)})
+        const text=await reply.text()
+        if(!reply.ok)throw Error(text)
+        return text
+    }
     if(!key){
         if(search)throw Error('Web search requires a Gemini key.')
         if(!window.LanguageModel||await LanguageModel.availability()==='unavailable')
@@ -100,7 +108,7 @@ function show(){
 async function load(){
     const data=await api('/data')
     chats=data.chats
-    el('status').textContent=el('key').value?'Gemini · Personal key':window.LanguageModel?'On-device AI · Check availability on send':'This browser requires a Gemini key.'
+    el('status').textContent=el('key').value?'Gemini · Personal key':hosted?'Hosted Gemini · Recent messages sent through this server':window.LanguageModel?'On-device AI · Check availability on send':'This browser requires a Gemini key.'
     el('prefs').value=data.preferences
     show()
 }
