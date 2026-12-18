@@ -77,6 +77,11 @@ window.onunhandledrejection=e=>el('error').textContent=e.reason.message
 <form id="compose"><textarea required id="q" rows="3" maxlength="12000" placeholder="Ask Atlas anything…" aria-label="Message"></textarea>
 <div class="row"><label style="display:block"><input type="checkbox" id="search"> Search the web</label><button id="send" class="primary">Send ↑</button></div><div role="alert" id="error"></div></form></main>
 <script>
+if(hosted){
+    const settings=el('key').closest('details')
+    settings.open=false
+    settings.querySelector('p').textContent='Chat is ready. Recent messages go to Gemini through Atlas. A personal key overrides the hosted model and enables web search.'
+}
 el('key').onchange=load
 let id=crypto.randomUUID(), chats={}
 function message(role,text){

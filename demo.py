@@ -65,10 +65,12 @@ async def ask(request):
     reserve()
     payload = {"contents": contents, "generationConfig": {"maxOutputTokens": 2048}}
     payload["systemInstruction"] = {"parts": [{"text": "Answer clearly and accurately. " + str(body.get("preferences", ""))[:2000]}]}
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
     url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
     async with ClientSession(timeout=ClientTimeout(total=85), trust_env=True) as session:
         async with session.post(url, json=payload, headers={"x-goog-api-key": PROVIDER_KEY}, allow_redirects=False) as result:
+            if result.status == 429:
+                raise web.HTTPTooManyRequests(text="Gemini quota reached. Try again later.")
             if result.status != 200:
                 raise web.HTTPBadGateway(text="Gemini unavailable. Check model access and quota.")
             data = await result.json()
