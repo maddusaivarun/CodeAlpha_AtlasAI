@@ -65,6 +65,10 @@ async def ask(request):
     reserve()
     payload = {"contents": contents, "generationConfig": {"maxOutputTokens": 2048}}
     payload["systemInstruction"] = {"parts": [{"text": "Answer clearly and accurately. " + str(body.get("preferences", ""))[:2000]}]}
+    search = body.get("search") is True
+    if search:
+        payload["tools"] = [{"google_search": {}}]
+        payload["systemInstruction"]["parts"][0]["text"] += " Use Google Search for this question and cite current evidence."
     model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
     url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
     async with ClientSession(timeout=ClientTimeout(total=85), trust_env=True) as session:
@@ -79,6 +83,20 @@ async def ask(request):
     answer = "".join(part.get("text", "") for part in parts if not part.get("thought"))
     if not answer:
         raise web.HTTPBadGateway(text="No response returned. Try another question.")
+    if search:
+        metadata = candidates[0].get("groundingMetadata") or {}
+        sources = {}
+        for chunk in metadata.get("groundingChunks", []):
+            source = chunk.get("web", {})
+            url = source.get("uri", "")
+            if url.startswith("https://"):
+                sources[url] = source.get("title") or "Source"
+        if sources:
+            answer += "\n\nSources\n" + "\n".join(f"{title} {url}" for url, title in sources.items())
+        else:
+            answer = "No web sources returned. This answer is unverified.\n\n" + answer
+        return web.json_response({"answer": answer, "suggestions": metadata.get("searchEntryPoint", {}).get("renderedContent", "")},
+                                 headers={"Cache-Control": "no-store"})
     return web.Response(text=answer, headers={"Cache-Control": "no-store"})
 
 

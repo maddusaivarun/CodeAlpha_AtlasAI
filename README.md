@@ -2,7 +2,7 @@
 
 [Open AtlasAI](https://atlasai-varun-demo.onrender.com)
 
-Atlas uses hosted Gemini. Type a question and press Enter. A personal key overrides the hosted model and enables optional web search. Without a shared or personal key, a compatible browser can use its on-device model. Google receives the selected context and optional web searches. Conversations and preferences are stored locally in the current browser.
+Atlas uses hosted Gemini. Type a question and press Enter. Select **Search the web** for Google Search grounding through the hosted model. Source links appear when available. A personal key is optional. Without a shared or personal key, a compatible browser can use its on-device model. Google receives the selected context and optional web searches. Conversations and preferences are stored locally in the current browser.
 
 ## Run locally
 

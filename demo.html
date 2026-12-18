@@ -15,12 +15,12 @@ const memory=JSON.parse(localStorage.getItem('atlas-v1')||'{"preferences":"","ch
 function persist(){localStorage.setItem('atlas-v1',JSON.stringify(memory))}
 async function generate(items,search){
     const key=el('key').value.trim()
-    if(!key&&hosted&&!search){
+    if(!key&&hosted){
         const reply=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({items,preferences:memory.preferences}),signal:AbortSignal.timeout(90000)})
+            body:JSON.stringify({items,search,preferences:memory.preferences}),signal:AbortSignal.timeout(90000)})
         const text=await reply.text()
         if(!reply.ok)throw Error(text)
-        return text
+        return search?JSON.parse(text):{answer:text}
     }
     if(!key){
         if(search)throw Error('Web search requires a Gemini key.')
@@ -29,7 +29,7 @@ async function generate(items,search){
         const session=await LanguageModel.create()
         try{
             const context=items.map(item=>item.role+' '+item.content).join('\n')
-            return await session.prompt(memory.preferences+'\n'+context)
+            return {answer:await session.prompt(memory.preferences+'\n'+context)}
         }finally{session.destroy()}
     }
     const payload={contents:items.map(item=>({role:item.role==='user'?'user':'model',parts:[{text:item.content}]}))}
@@ -49,7 +49,7 @@ async function generate(items,search){
     const answer=result?.content?.parts?.filter(part=>!part.thought).map(part=>part.text).join('')
     if(!answer)throw Error('No answer returned. Try rephrasing.')
     const sources=result.groundingMetadata?.groundingChunks?.map(c=>c.web?.uri).filter(Boolean)||[]
-    return [answer,...sources].join('\n')
+    return {answer:[answer,...sources].join('\n'),suggestions:result.groundingMetadata?.searchEntryPoint?.renderedContent}
 }
 async function api(path,body){
     if(path==='/data')return memory
@@ -61,8 +61,10 @@ async function api(path,body){
     }
     const history=memory.chats[body.id]||[]
     const prompt={role:'user',content:body.question}
-    const answer=await generate([...history.slice(-12),prompt],body.search)
-    memory.chats[body.id]=[...history,prompt,{role:'assistant',content:answer}]
+    const items=[...history.slice(-12),prompt].map(({role,content})=>({role,content:content.split('\n\nSources\n')[0]}))
+    const result=await generate(items,body.search)
+    const answer=typeof result==='string'?result:result.answer
+    memory.chats[body.id]=[...history,prompt,{role:'assistant',content:answer,suggestions:result.suggestions}]
     persist()
     return new Response(answer)
 }
@@ -80,11 +82,11 @@ window.onunhandledrejection=e=>el('error').textContent=e.reason.message
 if(hosted){
     const settings=el('key').closest('details')
     settings.open=false
-    settings.querySelector('p').textContent='Chat is ready. Recent messages go to Gemini through Atlas. A personal key overrides the hosted model and enables web search.'
+    settings.querySelector('p').textContent='Chat is ready. Recent messages go to Gemini through Atlas. Chat and Google Search use the hosted model. A personal key is optional.'
 }
 el('key').onchange=load
 let id=crypto.randomUUID(), chats={}
-function message(role,text){
+function message(role,text,suggestions){
     const box=node('article','',role)
     const content=node('p','')
     box.append(node('small',role==='user'?'You':'Atlas'),content)
@@ -98,6 +100,14 @@ function message(role,text){
             content.append(link)
         }else content.append(piece)
     }
+    if(suggestions){
+        const frame=document.createElement('iframe')
+        frame.title='Google Search suggestions'
+        frame.sandbox='allow-popups allow-popups-to-escape-sandbox'
+        frame.style='width:100%;border:0;height:110px'
+        frame.srcdoc=suggestions
+        box.append(frame)
+    }
     return content
 }
 function show(){
@@ -108,7 +118,7 @@ function show(){
     }
     el('history').value=chats[id]?id:''
     el('welcome').hidden=!!chats[id]
-    for(const item of chats[id]||[])message(item.role,item.content)
+    for(const item of chats[id]||[])message(item.role,item.content,item.suggestions)
 }
 async function load(){
     const data=await api('/data')
